@@ -1,0 +1,397 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Обработка возвратов — Клевер Маркет</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --ink: #17231d;
+        --muted: #64736a;
+        --line: #dce5dd;
+        --surface: #fff;
+        --canvas: #f3f7f3;
+        --green: #176b48;
+        --green-dark: #10583a;
+        --amber: #fff3d4;
+        --red: #9c3934;
+        font-family: "Segoe UI", Arial, sans-serif;
+      }
+      * { box-sizing: border-box; }
+      body { margin: 0; background: var(--canvas); color: var(--ink); }
+      header {
+        display: flex; align-items: center; justify-content: space-between;
+        gap: 1rem; padding: 1rem clamp(1rem, 3vw, 2.5rem);
+        background: var(--surface); border-bottom: 1px solid var(--line);
+      }
+      h1 { font-size: 1.2rem; margin: 0; }
+      h2 { font-size: 1.2rem; margin: 0 0 .75rem; }
+      h3 { font-size: 1rem; margin: 1.25rem 0 .5rem; }
+      p { line-height: 1.5; }
+      button, select, textarea, input { font: inherit; }
+      button {
+        border: 0; border-radius: .55rem; background: var(--green); color: white;
+        padding: .65rem .9rem; cursor: pointer; font-weight: 600;
+      }
+      button:hover { background: var(--green-dark); }
+      button:disabled { opacity: .48; cursor: not-allowed; }
+      button.secondary { background: #e7efe8; color: var(--ink); }
+      button.danger { background: var(--red); }
+      select, textarea, input {
+        width: 100%; border: 1px solid var(--line); border-radius: .5rem;
+        background: white; padding: .65rem; color: var(--ink);
+      }
+      textarea { min-height: 5rem; resize: vertical; }
+      label { display: grid; gap: .35rem; font-weight: 600; margin: .55rem 0; }
+      small, .muted { color: var(--muted); }
+      main { max-width: 1440px; margin: 1.5rem auto; padding: 0 1rem; }
+      .layout { display: grid; grid-template-columns: minmax(230px, 310px) 1fr; gap: 1rem; }
+      .panel, .card {
+        background: var(--surface); border: 1px solid var(--line); border-radius: .8rem;
+        padding: 1rem; box-shadow: 0 4px 14px #183d2510;
+      }
+      .queue { display: grid; gap: .45rem; max-height: 78vh; overflow: auto; }
+      .queue button {
+        display: grid; text-align: left; gap: .2rem; background: #f7faf7;
+        color: var(--ink); border: 1px solid var(--line); font-weight: 500;
+      }
+      .queue button.selected { border-color: var(--green); box-shadow: inset 3px 0 var(--green); }
+      .queue button span { color: var(--muted); font-size: .82rem; }
+      .role { display: flex; align-items: center; gap: .45rem; }
+      .role button[aria-pressed="true"] { background: var(--green-dark); }
+      .stack { display: grid; gap: 1rem; }
+      .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: .75rem; }
+      .item, .message, .check, .history {
+        border: 1px solid var(--line); border-radius: .55rem; padding: .7rem;
+        overflow-wrap: anywhere;
+      }
+      .message { white-space: pre-wrap; }
+      .message.customer { background: #f5f8ff; }
+      .message.manager { background: #eff8f1; }
+      .badge {
+        display: inline-block; border-radius: 999px; padding: .25rem .55rem;
+        background: #e8efe9; font-size: .82rem; font-weight: 650;
+      }
+      .notice { padding: .8rem; border-radius: .55rem; background: var(--amber); }
+      .error { color: var(--red); }
+      .actions { display: flex; gap: .5rem; flex-wrap: wrap; }
+      .hidden { display: none !important; }
+      pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: .35rem 0; font: inherit; }
+      @media (max-width: 760px) {
+        header { align-items: flex-start; flex-direction: column; }
+        .layout { grid-template-columns: 1fr; }
+        .queue { grid-template-columns: repeat(2, minmax(0, 1fr)); max-height: 34vh; }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Обработка возвратов <span class="muted">/ Клевер Маркет</span></h1>
+      <div class="role" aria-label="Учебный режим роли">
+        <span class="muted">Режим:</span>
+        <button class="secondary" data-role="CUSTOMER" aria-pressed="false">Клиент</button>
+        <button class="secondary" data-role="MANAGER" aria-pressed="false">Менеджер</button>
+      </div>
+    </header>
+    <main>
+      <div id="notice" class="notice hidden" role="status"></div>
+      <p class="muted">Учебный интерфейс: переключение роли не является аутентификацией. Внешние сообщения не отправляются.</p>
+      <section id="manager-layout" class="layout hidden">
+        <aside class="panel">
+          <h2>Очередь обращений</h2>
+          <div id="queue" class="queue"></div>
+        </aside>
+        <section id="manager-case" class="stack">
+          <div class="panel">Выберите обращение из очереди.</div>
+        </section>
+      </section>
+      <section id="customer-case" class="stack hidden"></section>
+      <section id="welcome" class="panel">
+        <h2>Выберите режим</h2>
+        <p>Менеджеру доступна очередь и полный контекст. Клиенту — только привязанное учебное обращение и диалог.</p>
+      </section>
+    </main>
+    <script>
+      "use strict";
+      const state = { role: null, cases: [], caseId: null, details: null };
+      const routeLabels = {
+        RECOMMEND_APPROVE: "Рекомендовать возврат",
+        RECOMMEND_DENY: "Рекомендовать отказ",
+        NEED_MORE_INFORMATION: "Запросить сведения",
+        MANUAL_REVIEW: "Передать на ручное рассмотрение",
+        DUPLICATE_OR_PROCESSED: "Подтвердить дубль",
+      };
+      const statusLabels = {
+        OPEN: "Открыто",
+        AWAITING_DECISION: "Ожидает решения менеджера",
+        AWAITING_INFORMATION: "Ожидается ваш ответ",
+        UNDER_MANUAL_REVIEW: "Ручное рассмотрение",
+        RETURN_AUTHORIZED: "Возврат разрешён",
+        RETURN_DENIED: "В возврате отказано",
+        CLOSED_DUPLICATE: "Закрыто как дубль",
+      };
+      const byId = (id) => document.getElementById(id);
+      const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+      })[char]);
+      async function api(url, options = {}) {
+        const response = await fetch(url, {
+          ...options,
+          headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+        });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(payload.message || payload.error || `HTTP ${response.status}`);
+        return payload;
+      }
+      function showNotice(message, isError = false) {
+        const box = byId("notice");
+        box.textContent = message;
+        box.classList.remove("hidden");
+        box.classList.toggle("error", isError);
+        window.setTimeout(() => box.classList.add("hidden"), 7000);
+      }
+      function statusBadge(status) {
+        return `<span class="badge">${escapeHtml(statusLabels[status] || status)}</span>`;
+      }
+      async function setRole(role) {
+        try {
+          await api("/api/session/role", { method: "POST", body: JSON.stringify({ role }) });
+          state.role = role;
+          state.caseId = null;
+          state.details = null;
+          document.querySelectorAll("[data-role]").forEach((button) => {
+            button.setAttribute("aria-pressed", String(button.dataset.role === role));
+          });
+          byId("welcome").classList.add("hidden");
+          byId("manager-layout").classList.toggle("hidden", role !== "MANAGER");
+          byId("customer-case").classList.toggle("hidden", role !== "CUSTOMER");
+          if (role === "MANAGER") await loadQueue();
+          else await loadCustomerCase();
+        } catch (error) {
+          showNotice(error.message, true);
+        }
+      }
+      async function loadQueue() {
+        try {
+          const result = await api("/api/cases");
+          state.cases = result.cases;
+          byId("queue").innerHTML = state.cases.map((item) => `
+            <button type="button" class="${state.caseId === item.case_id ? "selected" : ""}"
+                    data-case="${escapeHtml(item.case_id)}">
+              <strong>${escapeHtml(item.case_id)}</strong>
+              <span>${escapeHtml(item.subject)}</span>
+              <span>${escapeHtml(item.order_number || "Заказ не установлен")} · ${escapeHtml(statusLabels[item.status] || item.status)}</span>
+            </button>`).join("");
+          if (!state.caseId && state.cases.length) {
+            await loadManagerCase(state.cases[0].case_id);
+          } else if (state.caseId) {
+            const selected = byId("queue").querySelector(`[data-case="${CSS.escape(state.caseId)}"]`);
+            if (selected) selected.classList.add("selected");
+          }
+        } catch (error) { showNotice(error.message, true); }
+      }
+      async function loadManagerCase(caseId) {
+        try {
+          state.caseId = caseId;
+          state.details = await api(`/api/cases/${encodeURIComponent(caseId)}`);
+          renderManagerCase(state.details);
+          byId("queue").querySelectorAll("[data-case]").forEach((button) => {
+            button.classList.toggle("selected", button.dataset.case === caseId);
+          });
+        } catch (error) { showNotice(error.message, true); }
+      }
+      function renderManagerCase(data) {
+        const latest = [...data.analysis_runs].reverse().find((run) => run.model_result_json);
+        const model = latest?.model_result_json?.model_result;
+        const validation = latest?.server_validation_json;
+        const terminal = ["RETURN_AUTHORIZED", "RETURN_DENIED", "CLOSED_DUPLICATE"].includes(data.case.status);
+        const informationPending = data.case.status === "AWAITING_INFORMATION";
+        const orderItems = data.items.map((item) => `
+          <div class="item"><strong>${escapeHtml(item.name)}</strong>
+            <div>Позиция ${escapeHtml(item.line_id)} · ${escapeHtml(item.sku)}</div>
+            <div>${escapeHtml(item.category)} · ${escapeHtml(item.price_rub)} ₽ × ${escapeHtml(item.quantity)}</div>
+          </div>`).join("") || "<p class='muted'>Товарная позиция не установлена.</p>";
+        const messages = data.messages.map((message) => `
+          <div class="message ${message.author_role === "CUSTOMER" ? "customer" : "manager"}">
+            <strong>${message.author_role === "CUSTOMER" ? "Клиент" : "Менеджер"} · ${escapeHtml(message.created_at)}</strong>
+            <pre>${escapeHtml(message.body)}</pre>
+            <small>${escapeHtml(message.source)}</small>
+          </div>`).join("");
+        const history = data.return_history.map((item) => `
+          <div class="history">${escapeHtml(item.record_id)} · ${escapeHtml(item.reason_code)} ·
+            ${escapeHtml(item.reason_detail)} · ${escapeHtml(item.status)} · line_id:
+            ${escapeHtml(item.item_line_id || "не указан")}</div>`).join("") || "<p class='muted'>Предыдущих записей нет.</p>";
+        const facts = (model?.facts || data.facts).map((fact) => `
+          <div class="item"><strong>${escapeHtml(fact.fact_key || fact.key)}</strong>
+            <div>Позиция: ${escapeHtml(fact.item_line_id || "дело")} · Значение: ${escapeHtml(fact.value)}</div>
+            <div>Цитата: ${escapeHtml(fact.source?.quote || fact.source_quote || "нет")}</div>
+          </div>`).join("") || "<p class='muted'>Факты появятся после анализа.</p>";
+        const routeComparison = (validation?.checks || []).find((check) =>
+          check.check === "ROUTE_COMPARISON");
+        const checks = (validation?.checks || []).filter((check) =>
+          check.check !== "ROUTE_COMPARISON").map((check) => `
+          <div class="check"><strong>${escapeHtml(check.check)} · ${escapeHtml(check.result)}</strong>
+            <div>${escapeHtml(check.message)}</div></div>`).join("");
+        const rules = (model?.applied_rules || []).map((rule) => `
+          <div class="item"><strong>${escapeHtml(rule.rule_id)}</strong> — ${escapeHtml(rule.rationale)}</div>`).join("");
+        const questions = (model?.questions_for_customer || []).map((question) =>
+          `<li>${escapeHtml(question)}</li>`).join("");
+        const latestDecisionState = latest && (
+          (latest.status === "PASS" && data.case.status === "AWAITING_DECISION") ||
+          (latest.status === "NEED_INFORMATION" && ["OPEN", "UNDER_MANUAL_REVIEW"].includes(data.case.status))
+        );
+        byId("manager-case").innerHTML = `
+          <article class="card">
+            <div class="actions"><h2>${escapeHtml(data.case.case_id)} — ${escapeHtml(data.case.subject)}</h2>
+              ${statusBadge(data.case.status)}
+              <span class="badge">Контекст v${escapeHtml(data.case.context_version)}</span></div>
+            <p>${escapeHtml(data.case.sender_name)} · ${escapeHtml(data.case.channel)} · ${escapeHtml(data.case.opened_at)}</p>
+            <div class="actions">
+              <button type="button" data-action="analyze" ${terminal || informationPending ? "disabled" : ""}>Запустить анализ</button>
+              ${latest ? `<span class="badge">Результат: ${escapeHtml(latest.status)}</span>` : ""}
+            </div>
+            <p class="muted">Рекомендация внешней модели всегда проходит серверную проверку и требует решения менеджера.</p>
+          </article>
+          <article class="card"><h3>Заказ и товары</h3>
+            <p>${escapeHtml(data.order?.order_number || "Заказ не установлен")} · доставлен: ${escapeHtml(data.order?.delivered_at || "неизвестно")}</p>
+            <div class="grid">${orderItems}</div></article>
+          <article class="card"><h3>Исходное письмо и диалог</h3><div class="stack">${messages}</div></article>
+          <article class="card"><h3>История обращений</h3><div class="stack">${history}</div></article>
+          <article class="card"><h3>Рекомендации и серверная проверка</h3>
+            ${model ? `<p><strong>Рекомендация LLM:</strong> ${escapeHtml(routeLabels[model.route] || model.route)}</p>
+              <p><strong>Рекомендация сервера:</strong> ${escapeHtml(routeLabels[validation?.effective_route] || validation?.effective_route || "не определена")}</p>
+              ${routeComparison?.result === "DISAGREEMENT" ?
+                `<div class="notice" role="status"><strong>Предупреждение: маршруты расходятся</strong>
+                  <p>${escapeHtml(routeComparison.message)}</p></div>` :
+                routeComparison?.result === "NOT_RUN" ?
+                  `<div class="notice" role="status">${escapeHtml(routeComparison.message)}</div>` : ""}
+              <p class="muted">${escapeHtml(model.route_rationale)}</p>
+              <h3>Факты и цитаты</h3><div class="grid">${facts}</div>
+              <h3>Правила</h3><div class="stack">${rules}</div>
+              <h3>Вопросы клиенту</h3><ul>${questions || "<li>Нет</li>"}</ul>
+              <h3>Черновик клиенту</h3><div class="item">${escapeHtml(model.customer_draft)}</div>
+              <h3>Заметка менеджеру</h3><div class="item">${escapeHtml(model.manager_note)}</div>
+              <h3>Server validation: ${escapeHtml(validation?.status || "нет")}</h3>
+              <div class="stack">${checks}</div>
+              <p>${(validation?.blocking_reasons || []).map(escapeHtml).join("<br>")}</p>` :
+              "<p class='muted'>Проверенные рекомендации пока отсутствуют.</p>"}
+            ${latestDecisionState && !terminal ? `
+              <form id="decision-form" class="stack">
+                <input type="hidden" name="analysis_run_id" value="${escapeHtml(latest.run_id)}">
+                <label>Маршрут менеджера
+                  <select name="selected_route">${Object.entries(routeLabels).map(([route, label]) =>
+                    `<option value="${route}" ${route === (validation?.effective_route || model.route) ? "selected" : ""}>${escapeHtml(label)}</option>`
+                  ).join("")}</select>
+                </label>
+                <label>Причина изменения рекомендации LLM (обязательна, если отличается)
+                  <textarea name="reason" maxlength="500"></textarea>
+                </label>
+                <button type="submit">Подтвердить действие менеджера</button>
+              </form>` : ""}
+            ${latest && !terminal ? `
+              <form id="fact-form" class="stack">
+                <h3>Исправить извлечённый факт</h3>
+                <div class="grid">
+                  <label>Позиция<select name="item_line_id">${data.items.map((item) =>
+                    `<option value="${escapeHtml(item.line_id)}">${escapeHtml(item.line_id)} — ${escapeHtml(item.name)}</option>`
+                  ).join("")}</select></label>
+                  <label>Ключ факта<input name="fact_key" required placeholder="например, set_complete"></label>
+                  <label>Новое значение<input name="value" required placeholder="YES / NO / UNKNOWN"></label>
+                </div>
+                <label>Причина исправления<textarea name="reason" maxlength="500" required></textarea></label>
+                <button class="secondary" type="submit">Сохранить исправление</button>
+              </form>` : ""}
+          </article>
+          <article class="card"><h3>Менеджерские решения</h3>
+            <div class="stack">${data.manager_decisions.map((decision) => `
+              <div class="history">${escapeHtml(decision.created_at)} · ${escapeHtml(decision.action)} ·
+                ${escapeHtml(decision.original_route || "")} → ${escapeHtml(decision.selected_route)}
+                ${decision.reason ? `<p>${escapeHtml(decision.reason)}</p>` : ""}</div>`).join("") || "<p class='muted'>Решений пока нет.</p>"}</div>
+            <h3>Разрешения</h3><div class="stack">${data.return_authorizations.map((auth) => `
+              <div class="history">${escapeHtml(auth.authorization_id)} · ${escapeHtml(auth.created_at)}
+                ${auth.items.map((item) => `<div>Позиция ${escapeHtml(item.line_id)} · ${escapeHtml(item.reason_code)}</div>`).join("")}</div>`
+            ).join("") || "<p class='muted'>Разрешение не создано.</p>"}</div>
+          </article>`;
+      }
+      async function loadCustomerCase() {
+        try {
+          const result = await api("/api/cases/me");
+          state.caseId = result.case.case_id;
+          renderCustomerCase(result);
+        } catch (error) { showNotice(error.message, true); }
+      }
+      function renderCustomerCase(data) {
+        const messages = data.messages.map((message) => `
+          <div class="message ${message.author_role === "CUSTOMER" ? "customer" : "manager"}">
+            <strong>${message.author_role === "CUSTOMER" ? "Вы" : "Менеджер"} · ${escapeHtml(message.created_at)}</strong>
+            <pre>${escapeHtml(message.body)}</pre>
+          </div>`).join("");
+        byId("customer-case").innerHTML = `
+          <article class="card"><h2>${escapeHtml(data.case.subject)}</h2>
+            <p>${statusBadge(data.case.status)}</p>
+            <p>Заказ ${escapeHtml(data.order?.order_number || "уточняется")} · доставка ${escapeHtml(data.order?.delivered_at || "не указана")}</p>
+            ${(data.order?.items || []).map((item) => `<div class="item">${escapeHtml(item.name)} · количество ${escapeHtml(item.quantity)}</div>`).join("")}
+          </article>
+          <article class="card"><h3>Переписка</h3><div class="stack">${messages}</div>
+            ${data.case.status === "Ожидается ваш ответ" ? `
+              <form id="customer-message-form">
+                <label>Ваш ответ<textarea name="body" required maxlength="10000"></textarea></label>
+                <button type="submit">Добавить ответ</button>
+              </form>` : ""}
+          </article>`;
+      }
+      document.querySelectorAll("[data-role]").forEach((button) =>
+        button.addEventListener("click", () => setRole(button.dataset.role)));
+      document.addEventListener("click", (event) => {
+        const button = event.target.closest("[data-case]");
+        if (button) loadManagerCase(button.dataset.case);
+        if (event.target.closest("[data-action='analyze']") && state.caseId) {
+          api(`/api/cases/${encodeURIComponent(state.caseId)}/analysis`, { method: "POST", body: "{}" })
+            .then(() => {
+              showNotice("Анализ завершён.");
+              return loadManagerCase(state.caseId);
+            })
+            .catch((error) => { showNotice(error.message, true); loadManagerCase(state.caseId); });
+        }
+      });
+      document.addEventListener("submit", async (event) => {
+        const form = event.target;
+        if (form.id === "decision-form") {
+          event.preventDefault();
+          const data = Object.fromEntries(new FormData(form));
+          try {
+            const result = await api(`/api/cases/${encodeURIComponent(state.caseId)}/decisions`, {
+              method: "POST", body: JSON.stringify(data),
+            });
+            showNotice(`Действие сохранено. Статус: ${statusLabels[result.status] || result.status}`);
+            await loadManagerCase(state.caseId);
+          } catch (error) { showNotice(error.message, true); }
+        } else if (form.id === "fact-form") {
+          event.preventDefault();
+          const data = Object.fromEntries(new FormData(form));
+          try {
+            await api(`/api/cases/${encodeURIComponent(state.caseId)}/facts`, {
+              method: "POST", body: JSON.stringify(data),
+            });
+            showNotice("Факт исправлен; прежняя рекомендация устарела.");
+            await loadManagerCase(state.caseId);
+          } catch (error) { showNotice(error.message, true); }
+        } else if (form.id === "customer-message-form") {
+          event.preventDefault();
+          const data = Object.fromEntries(new FormData(form));
+          try {
+            await api(`/api/cases/${encodeURIComponent(state.caseId)}/messages`, {
+              method: "POST", body: JSON.stringify(data),
+            });
+            showNotice("Ответ добавлен в диалог. Менеджер повторно проверит обращение.");
+            await loadCustomerCase();
+          } catch (error) { showNotice(error.message, true); }
+        }
+      });
+      fetch("/api/session").then((response) => response.json()).then((session) => {
+        if (session.role) setRole(session.role);
+      }).catch(() => {});
+    </script>
+  </body>
+</html>
