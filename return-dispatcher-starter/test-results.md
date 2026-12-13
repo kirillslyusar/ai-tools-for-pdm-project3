@@ -130,3 +130,21 @@ RC-6002: unresolved DAMAGE risk; RC-6013: unresolved CONFLICTING_FACTS risk; RC-
 | RC-6016 | Manual review required; route disagreement and server justification displayed | PASS with limitation |
 
 Screenshots were prepared for all five scenarios. RC-6016 remains a mismatch against the expected approval route. A separate manager decision is not confirmed by the screenshots. No bypass is evidenced. The full boundary matrix, macOS execution and final Git review remain unverified.
+
+## Revision verification (2026-12-13)
+
+13.12.2026: полный набор автоматических тестов — 129/129 PASS (16,881 с), включая 16/16 эталонных сценариев через валидатор и workflow. Все три замечания к маршрутизации устранены и проверены в интерфейсе: RC-6002 и RC-6013 — RECOMMEND_DENY, RC-6016 — RECOMMEND_APPROVE. По RC-6016 менеджер подтвердил решение, итоговый статус «Возврат разрешён»; до подтверждения разрешение отсутствовало. Состав созданного разрешения отдельно визуально не проверен.
+
+Исторический результат: LLM 9/16 (56,25%), сервер 13/16 (81,25%), включая два офлайн-пересчёта. С учётом повторных проверок трёх исправленных обращений совпадение с эталоном составляет 16/16 (100%, +18,75 п. п. к историческому серверному результату). Это совокупность проверок разных версий, не единый новый прогон LLM и не оценка точности на новых данных. Запуск macOS не подтверждён.
+
+| Case | Historical server route | Corrected server route | Evidence |
+|---|---|---|---|
+| RC-6002 | MANUAL_REVIEW | RECOMMEND_DENY | Live UI, PASS, C-2 |
+| RC-6013 | MANUAL_REVIEW | RECOMMEND_DENY | Live UI after earlier revision, P-1/C-2 |
+| RC-6016 | MANUAL_REVIEW | RECOMMEND_APPROVE | Live UI, PASS, manager confirmation and final status |
+
+Regression coverage: C-2 DAMAGE with package and textual context, actual or uncertain damage, damage outside selected quote, conflicts; C-3 joint return with OTHER or NOT_SUITABLE, unrelated items and missing joint evidence. Full suite includes access, database, API errors, route integration and Human Gate. Expected negative-test warnings are not failures.
+
+Windows command: ` .\.venv\Scripts\python.exe -m unittest discover -s tests -v` (without leading space). Result: `Ran 129 tests in 16.881s`, `OK`.
+
+Screenshot evidence: RC-6002 recommendation (`screenshots/6002.png`, filename to verify locally); RC-6016 final status (replace `screenshots/05-RC-6016.png` before submission). The queue can show a stale status until refresh. No fresh full 16-case provider run or macOS run was performed. Historical sections above are retained as records of earlier versions.

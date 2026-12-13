@@ -524,6 +524,223 @@ def _reason_source_supports_code(item):
     return any(term in content or term in quote for term in terms)
 
 
+def _source_item_name_prefixes(name):
+    generic_terms = {"комплект", "набор", "товар", "см", "мм"}
+    return {
+        token[:4]
+        for token in re.findall(r"[^\W_]+", name.casefold(), flags=re.UNICODE)
+        if len(token) >= 4 and token not in generic_terms
+    }
+
+
+def _source_mentions_distinct_item(item_name, other_names, quote):
+    own_prefixes = _source_item_name_prefixes(item_name)
+    other_prefixes = set().union(
+        *(_source_item_name_prefixes(name) for name in other_names)
+    ) if other_names else set()
+    distinct_prefixes = own_prefixes - other_prefixes
+    quote_prefixes = {
+        token[:4]
+        for token in re.findall(r"[^\W_]+", quote.casefold(), flags=re.UNICODE)
+        if len(token) >= 4
+    }
+    return bool(distinct_prefixes.intersection(quote_prefixes))
+
+
+def _home_goods_reason_is_source_supported(item, items, case_items):
+    source = item.get("reason_source")
+    if not isinstance(source, dict):
+        return False
+    quote = unicodedata.normalize("NFKC", source.get("quote", "")).casefold()
+    detail = unicodedata.normalize("NFKC", item.get("reason_detail", "")).casefold()
+    normalized_quote = " ".join(
+        "".join(
+            character
+            for character in quote
+            if not unicodedata.category(character).startswith("P")
+        ).split()
+    )
+    normalized_detail = " ".join(
+        "".join(
+            character
+            for character in detail
+            if not unicodedata.category(character).startswith("P")
+        ).split()
+    )
+    current_item = next(
+        (row for row in case_items if row["line_id"] == item["line_id"]),
+        None,
+    )
+    if current_item is None or current_item["category"] != "HOME_GOODS":
+        return False
+    other_names = [
+        row["name"]
+        for row in case_items
+        if row["line_id"] != item["line_id"]
+    ]
+    if item["reason_code"] == "OTHER" and normalized_detail and normalized_detail in normalized_quote:
+        detail_is_item_specific = not other_names or _source_mentions_distinct_item(
+            current_item["name"],
+            other_names,
+            normalized_detail,
+        )
+        if detail_is_item_specific:
+            return True
+
+    return_items = ("вернуть", "возврат", "сдать", "возвращ")
+    joint_items = ("вместе", "комплектом", "набором", "совместно", "одновременно")
+    joint_claims = [
+        sentence
+        for sentence in re.split(r"[.!?;\n]+", quote)
+        if any(term in sentence for term in return_items)
+        and any(term in sentence for term in joint_items)
+    ]
+    if not joint_claims:
+        return False
+
+    if not any(
+        _source_mentions_distinct_item(current_item["name"], other_names, claim)
+        for claim in joint_claims
+    ):
+        return False
+
+    for other in items:
+        if (
+            other["line_id"] == item["line_id"]
+            or other["reason_code"] != "NOT_SUITABLE"
+            or not _reason_source_supports_code(other)
+        ):
+            continue
+        other_source = other.get("reason_source")
+        if (
+            not isinstance(other_source, dict)
+            or other_source.get("ref") != source.get("ref")
+            or other_source.get("quote") != source.get("quote")
+        ):
+            continue
+        other_item = next(
+            (row for row in case_items if row["line_id"] == other["line_id"]),
+            None,
+        )
+        if (
+            other_item is not None
+            and other_item["category"] == "HOME_GOODS"
+            and any(
+                _source_mentions_distinct_item(
+                    other_item["name"],
+                    [
+                        row["name"]
+                        for row in case_items
+                        if row["line_id"] != other["line_id"]
+                    ],
+                    claim,
+                )
+                for claim in joint_claims
+            )
+        ):
+            return True
+    return False
+
+
+def _risk_facts_are_source_supported(risk, facts_by_scope):
+    line_id = risk["item_line_id"]
+    fact_keys = set(risk["fact_keys"])
+    if line_id is None or not fact_keys:
+        return False
+    for key in fact_keys:
+        values = facts_by_scope.get((line_id, key), [])
+        if (
+            not values
+            or any(value in (None, "", "UNKNOWN") for value in values)
+            or len(set(values)) != 1
+        ):
+            return False
+    return True
+
+
+def _damage_risk_applicability(
+    risk, items, case_items, facts_by_scope, conflicting_facts, customer_messages
+):
+    line_id = risk["item_line_id"]
+    item = next((row for row in items if row["line_id"] == line_id), None)
+    db_item = next((row for row in case_items if row["line_id"] == line_id), None)
+    use_keys = {"connected_to_personal_device", "used_as_intended"}
+    supported_keys = use_keys | {"package_opened", "condition_description"}
+    # A textual context fact is not a boolean. Keep possible damage or
+    # uncertainty blocking, including indications outside the selected quote.
+    damage_pattern = re.compile(
+        r"поврежд|царап|\bскол|трещ|вмят|слом|полом|разбит|разбил|дефект|"
+        r"пот[её]рт|надрыв|порван|удар|упал|урони|не уверен|не знаю|возможно|"
+        r"подозрен|damage|broken|scratch|crack|dent|defect",
+        re.IGNORECASE,
+    )
+    context_texts = [risk["description"], *customer_messages]
+    context_texts.extend(facts_by_scope.get((line_id, "condition_description"), []))
+    context_texts.extend(facts_by_scope.get((None, "condition_description"), []))
+    # Explicitly confirmed NO is handled by existing structured checks; this
+    # conservative text guard may still retain manual review on ambiguous prose.
+    possible_damage = any(damage_pattern.search(str(text)) for text in context_texts)
+    if (
+        conflicting_facts
+        or possible_damage
+        or item is None
+        or db_item is None
+        or db_item["category"] != "PERSONAL_ELECTRONICS"
+        or item["reason_code"] != "NOT_SUITABLE"
+        or not _reason_source_supports_code(item)
+        or not risk["fact_keys"]
+        or not set(risk["fact_keys"]).issubset(supported_keys)
+        or not set(risk["fact_keys"]).intersection(use_keys)
+        or not _risk_facts_are_source_supported(risk, facts_by_scope)
+        or any(
+            set(facts_by_scope.get((line_id, key), [])) != {"YES"}
+            for key in risk["fact_keys"]
+            if key != "condition_description"
+        )
+        or "YES" in facts_by_scope.get((line_id, "item_damaged"), [])
+    ):
+        return None, "повреждение или независимость основания отказа не подтверждены"
+    return (
+        False,
+        "заявка основана только на подтверждённых фактах подключения/использования; "
+        "отдельное заявление о повреждении не подтверждено",
+    )
+
+
+def _conflicting_facts_risk_applicability(
+    risk,
+    items,
+    case_items,
+    facts_by_scope,
+    conflicting_facts,
+):
+    line_id = risk["item_line_id"]
+    item = next((row for row in items if row["line_id"] == line_id), None)
+    db_item = next((row for row in case_items if row["line_id"] == line_id), None)
+    compatible_use_facts = {"connected_to_personal_device", "used_as_intended"}
+    if (
+        conflicting_facts
+        or item is None
+        or db_item is None
+        or db_item["category"] != "PERSONAL_ELECTRONICS"
+        or item["reason_code"] != "NOT_SUITABLE"
+        or not _reason_source_supports_code(item)
+        or not risk["fact_keys"]
+        or not set(risk["fact_keys"]).issubset(compatible_use_facts)
+        or not _risk_facts_are_source_supported(risk, facts_by_scope)
+        or any(
+            set(facts_by_scope.get((line_id, key), [])) != {"YES"}
+            for key in risk["fact_keys"]
+        )
+    ):
+        return None, "противоречие подтверждено либо его нельзя разрешить"
+    return (
+        False,
+        "для персональной электроники подтверждены совместимые причина NOT_SUITABLE "
+        "и факты подключения/использования без противоречий",
+    )
+
+
 def _high_value_risk_applicability(risk, case_items, facts_by_scope):
     line_id = risk["item_line_id"]
     if line_id is None:
@@ -1398,9 +1615,29 @@ def validate_recommendation(
                 case_items,
                 facts_by_scope,
             )
+        elif risk["type"] == "DAMAGE":
+            applicability, explanation = _damage_risk_applicability(
+                risk,
+                items,
+                case_items,
+                facts_by_scope,
+                conflicting_facts,
+                [row["body"] for row in connection.execute(
+                    "SELECT body FROM case_messages WHERE case_id = ? AND author_role = 'CUSTOMER'",
+                    (expected_case_id,),
+                )],
+            )
+        elif risk["type"] == "CONFLICTING_FACTS":
+            applicability, explanation = _conflicting_facts_risk_applicability(
+                risk,
+                items,
+                case_items,
+                facts_by_scope,
+                conflicting_facts,
+            )
         if applicability is False:
             risk_applicability_warnings.append(
-                f"Сервер отклонил риск HIGH_VALUE: {explanation}."
+                f"Сервер признал риск {risk['type']} неприменимым: {explanation}."
             )
         else:
             risk_applicability_unresolved.append(risk["type"])
@@ -1423,6 +1660,11 @@ def validate_recommendation(
             if (
                 item["reason_code"] not in {"UNKNOWN", "OTHER"}
                 and not _reason_source_supports_code(item)
+                and not (
+                    category == "HOME_GOODS"
+                    and item["reason_code"] == "NOT_SUITABLE"
+                    and _home_goods_reason_is_source_supported(item, items, case_items)
+                )
             ):
                 reason_classification_mismatches.append(
                     (line_id, item["reason_code"])
@@ -1442,7 +1684,17 @@ def validate_recommendation(
                 damage = facts_by_scope.get((line_id, "item_damaged"), [])
                 if "YES" in damage:
                     manual_reasons.append("Заявлено повреждение дорогой электроники.")
-            if item["reason_code"] in {"DAMAGE", "OTHER"}:
+            if item["reason_code"] == "DAMAGE" or (
+                item["reason_code"] == "OTHER"
+                and not (
+                    category == "HOME_GOODS"
+                    and _home_goods_reason_is_source_supported(
+                        item,
+                        items,
+                        case_items,
+                    )
+                )
+            ):
                 deferred_manual_reasons.append(
                     f"Основание {item['reason_code']} не покрыто достаточными автоматическими условиями категории {category}."
                 )

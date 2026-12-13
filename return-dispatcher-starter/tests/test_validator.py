@@ -259,6 +259,232 @@ class ValidatorTests(unittest.TestCase):
             checked_at="2026-01-20T12:00:00+00:00",
         )
 
+    def make_home_goods_bundle_response(
+        self,
+        *,
+        case_id="CASE-HOME-BUNDLE",
+        joint_return=True,
+        unrelated_joint_mention=False,
+        second_item_name="Комплект креплений «Линия», 80 см",
+        second_reason_code="OTHER",
+        second_reason_detail="Возврат в комплекте с полкой",
+        second_fact_overrides=None,
+    ):
+        order_number = f"ORDER-{case_id}"
+        self.add_case(
+            case_id=case_id,
+            category="HOME_GOODS",
+            order_number=order_number,
+            delivered="2026-01-01",
+            opened="2026-01-15",
+        )
+        self.connection.execute(
+            "UPDATE order_items SET name = 'Полка Линия 80 см' WHERE order_number = ? AND line_id = '1'",
+            (order_number,),
+        )
+        self.connection.execute(
+            """
+            INSERT INTO order_items
+                (order_number, line_id, sku, name, category, quantity, price_rub)
+            VALUES (?, '2', 'SKU-2', ?, 'HOME_GOODS', 1, 390)
+            """,
+            (order_number, second_item_name),
+        )
+        message = self.connection.execute(
+            """
+            SELECT id FROM case_messages
+            WHERE case_id = ? AND source = 'INITIAL_EMAIL'
+            """,
+            (case_id,),
+        ).fetchone()
+        second_values = {
+            "condition_description": "Состояние комплекта описано клиентом.",
+            "item_damaged": "NO",
+            "installation_traces": "NO",
+            "set_complete": "YES",
+        }
+        second_values.update(second_fact_overrides or {})
+        second_damage_text = (
+            "повреждений нет"
+            if second_values["item_damaged"] == "NO"
+            else "есть повреждения"
+        )
+        second_installation_text = (
+            "следов установки нет"
+            if second_values["installation_traces"] == "NO"
+            else "есть следы установки"
+        )
+        second_complete_text = (
+            "комплект полный"
+            if second_values["set_complete"] == "YES"
+            else "комплект неполный"
+        )
+        if joint_return:
+            body = (
+                "Полка Линия 80 см не подошла к нише 76 см. "
+                "Полку не устанавливали, повреждений нет. "
+                "Хочу вернуть полку вместе с комплектом креплений Линия 80 см. "
+                f"Комплект креплений: {second_complete_text}, {second_damage_text}, "
+                f"{second_installation_text}."
+            )
+        else:
+            separate_sentence = (
+                " Комплект креплений Линия 80 см проверили вместе с упаковкой."
+                if unrelated_joint_mention
+                else f" Комплект креплений Линия 80 см: {second_complete_text}, "
+                f"{second_damage_text}, {second_installation_text}."
+            )
+            body = (
+                "Полка Линия 80 см не подошла к нише 76 см. "
+                "Полку не устанавливали, повреждений нет. "
+                "Хочу вернуть полку."
+                f"{separate_sentence}"
+            )
+        response = self.make_response(
+            category="HOME_GOODS",
+            case_id=case_id,
+            order_number=order_number,
+            route="RECOMMEND_APPROVE",
+        )
+        self.connection.execute(
+            "UPDATE case_messages SET body = ? WHERE case_id = ?",
+            (body, case_id),
+        )
+        self.connection.commit()
+        model = response["model_result"]
+        source = {
+            "kind": "CUSTOMER_MESSAGE",
+            "ref": str(message["id"]),
+            "field": "body",
+            "quote": body,
+        }
+        model["items"] = [
+            {
+                "line_id": "1",
+                "candidate_line_ids": [],
+                "sku": "SKU-1",
+                "reason_code": "NOT_SUITABLE",
+                "reason_detail": "Не подошла по размеру",
+                "reason_source": dict(source),
+                "relevance": "Полка не помещается в нишу.",
+            },
+            {
+                "line_id": "2",
+                "candidate_line_ids": [],
+                "sku": "SKU-2",
+                "reason_code": second_reason_code,
+                "reason_detail": (
+                    None if second_reason_code == "UNKNOWN" else second_reason_detail
+                ),
+                "reason_source": (
+                    None if second_reason_code == "UNKNOWN" else dict(source)
+                ),
+                "relevance": "Комплект креплений возвращается вместе с полкой.",
+            },
+        ]
+        model["facts"] = []
+        fact_values_by_line = {
+            "1": {
+                "condition_description": "Состояние полки описано клиентом.",
+                "item_damaged": "NO",
+                "installation_traces": "NO",
+                "set_complete": "YES",
+            },
+            "2": second_values,
+        }
+        for line_id, values in fact_values_by_line.items():
+            for key, value in values.items():
+                model["facts"].append(
+                    {
+                        "item_line_id": line_id,
+                        "key": key,
+                        "value": value,
+                        "source": (
+                            None
+                            if value in ("UNKNOWN", None)
+                            else {
+                                "kind": "CUSTOMER_MESSAGE",
+                                "ref": str(message["id"]),
+                                "field": "body",
+                                "quote": body,
+                            }
+                        ),
+                    }
+                )
+        model["applied_rules"] = [
+            {
+                "rule_id": rule_id,
+                "fact_keys": sorted(
+                    {fact["key"] for fact in model["facts"]}
+                ),
+                "rationale": f"Тестовое применение {rule_id}.",
+            }
+            for rule_id in ("P-1", "P-2", "C-3")
+        ]
+        return response
+
+    def make_personal_electronics_risk_response(
+        self,
+        *,
+        case_id,
+        risk_type,
+        risk_fact_keys,
+        fact_overrides=None,
+        extra_facts=None,
+    ):
+        order_number = f"ORDER-{case_id}"
+        self.add_case(
+            case_id=case_id,
+            category="PERSONAL_ELECTRONICS",
+            order_number=order_number,
+        )
+        message = self.connection.execute(
+            "SELECT id FROM case_messages WHERE case_id = ? AND author_role = 'CUSTOMER'",
+            (case_id,),
+        ).fetchone()
+        normalized_extra_facts = [
+            {
+                **fact,
+                "source": {
+                    **fact["source"],
+                    "ref": str(message["id"]),
+                },
+            }
+            if fact.get("source")
+            else fact
+            for fact in extra_facts or []
+        ]
+        response = self.make_response(
+            category="PERSONAL_ELECTRONICS",
+            case_id=case_id,
+            order_number=order_number,
+            route="RECOMMEND_DENY",
+            fact_overrides={
+                "connected_to_personal_device": "YES",
+                "used_as_intended": "YES",
+                "item_damaged": "UNKNOWN",
+                "condition_description": "Товар подключали к телефону и использовали.",
+                **(fact_overrides or {}),
+            },
+            extra_facts=normalized_extra_facts,
+            risks=[
+                {
+                    "type": risk_type,
+                    "description": "Проверяемое модельное основание риска.",
+                    "item_line_id": "1",
+                    "fact_keys": risk_fact_keys,
+                }
+            ],
+        )
+        response["model_result"]["applied_rules"].append(
+            {
+                "rule_id": "P-6",
+                "fact_keys": list(risk_fact_keys),
+                "rationale": "P-6 заявлено только на основании риска.",
+            }
+        )
+        return response
+
     def test_p1_day_fourteen_is_inclusive_for_standard_categories(self):
         for category in (
             "APPAREL",
@@ -715,6 +941,361 @@ class ValidatorTests(unittest.TestCase):
                     if check["check"] == "RISK_APPLICABILITY"
                 )
                 self.assertEqual(applicability["result"], "MANUAL_REVIEW")
+
+    def test_unsubstantiated_damage_risk_does_not_block_independent_c2_denial(self):
+        response = self.make_personal_electronics_risk_response(
+            case_id="CASE-DAMAGE-RISK-USE",
+            risk_type="DAMAGE",
+            risk_fact_keys=[
+                "connected_to_personal_device",
+                "used_as_intended",
+            ],
+        )
+
+        result = self.validate(response, case_id="CASE-DAMAGE-RISK-USE")
+
+        self.assertEqual(result["status"], "PASS")
+        self.assertEqual(result["effective_route"], "RECOMMEND_DENY")
+        self.assertEqual(response["model_result"]["risks"][0]["type"], "DAMAGE")
+        self.assertNotEqual(
+            next(
+                fact["value"]
+                for fact in response["model_result"]["facts"]
+                if fact["key"] == "item_damaged"
+            ),
+            "YES",
+        )
+        risk_check = next(
+            check for check in result["checks"]
+            if check["check"] == "RISK_APPLICABILITY"
+        )
+        self.assertEqual(risk_check["result"], "WARNING")
+        rule_check = next(
+            check for check in result["checks"]
+            if check["check"] == "RULE_APPLICABILITY"
+        )
+        self.assertEqual(rule_check["result"], "WARNING")
+        self.assertIn("P-6 не применяется", rule_check["message"])
+
+    def test_damage_risk_with_package_opened_fact_does_not_block_c2_denial(self):
+        response = self.make_personal_electronics_risk_response(
+            case_id="CASE-DAMAGE-RISK-PACKAGE-OPENED",
+            risk_type="DAMAGE",
+            risk_fact_keys=[
+                "connected_to_personal_device",
+                "used_as_intended",
+                "package_opened",
+            ],
+        )
+
+        result = self.validate(
+            response,
+            case_id="CASE-DAMAGE-RISK-PACKAGE-OPENED",
+        )
+
+        self.assertEqual(result["status"], "PASS")
+        self.assertEqual(result["effective_route"], "RECOMMEND_DENY")
+        self.assertEqual(
+            next(
+                check for check in result["checks"]
+                if check["check"] == "RISK_APPLICABILITY"
+            )["result"],
+            "WARNING",
+        )
+
+    def test_damage_risk_with_text_context_and_usage(self):
+        for extra_keys in (["condition_description"], ["condition_description", "package_opened"]):
+            case_id = "CASE-TEXT-RISK-" + str(len(extra_keys))
+            response = self.make_personal_electronics_risk_response(
+                case_id=case_id, risk_type="DAMAGE",
+                risk_fact_keys=["connected_to_personal_device", "used_as_intended", *extra_keys],
+            )
+            self.assertEqual(self.validate(response, case_id=case_id)["effective_route"], "RECOMMEND_DENY")
+
+    def test_damage_text_or_uncertainty_remains_manual(self):
+        for index, text in enumerate(("На корпусе царапина", "Не уверен, цел ли корпус")):
+            case_id = f"CASE-TEXT-DAMAGE-{index}"
+            response = self.make_personal_electronics_risk_response(
+                case_id=case_id, risk_type="DAMAGE",
+                risk_fact_keys=["used_as_intended", "condition_description"],
+                fact_overrides={"condition_description": text},
+            )
+            self.assertEqual(self.validate(response, case_id=case_id)["effective_route"], "MANUAL_REVIEW")
+
+    def test_damage_outside_selected_quote_remains_manual(self):
+        case_id = "CASE-DAMAGE-OUTSIDE-QUOTE"
+        response = self.make_personal_electronics_risk_response(
+            case_id=case_id, risk_type="DAMAGE", risk_fact_keys=["used_as_intended"],
+        )
+        self.connection.execute("UPDATE case_messages SET body = body || ' На корпусе вмятина.' WHERE case_id = ?", (case_id,))
+        self.assertEqual(self.validate(response, case_id=case_id)["effective_route"], "MANUAL_REVIEW")
+
+    def test_package_opened_alone_does_not_disprove_damage_risk(self):
+        response = self.make_personal_electronics_risk_response(
+            case_id="CASE-DAMAGE-RISK-OPENED-ONLY",
+            risk_type="DAMAGE",
+            risk_fact_keys=["package_opened"],
+        )
+
+        result = self.validate(response, case_id="CASE-DAMAGE-RISK-OPENED-ONLY")
+
+        self.assertEqual(result["effective_route"], "MANUAL_REVIEW")
+
+    def test_confirmed_damage_risk_remains_manual(self):
+        response = self.make_personal_electronics_risk_response(
+            case_id="CASE-DAMAGE-RISK-CONFIRMED",
+            risk_type="DAMAGE",
+            risk_fact_keys=["connected_to_personal_device"],
+            fact_overrides={
+                "item_damaged": "YES",
+                "condition_description": "Клиент сообщил о повреждении товара.",
+            },
+        )
+
+        result = self.validate(response, case_id="CASE-DAMAGE-RISK-CONFIRMED")
+
+        self.assertEqual(result["effective_route"], "MANUAL_REVIEW")
+        self.assertEqual(
+            next(
+                check for check in result["checks"]
+                if check["check"] == "RISK_APPLICABILITY"
+            )["result"],
+            "MANUAL_REVIEW",
+        )
+
+    def test_ambiguous_damage_risk_remains_manual(self):
+        response = self.make_personal_electronics_risk_response(
+            case_id="CASE-DAMAGE-RISK-UNKNOWN",
+            risk_type="DAMAGE",
+            risk_fact_keys=["item_damaged"],
+            fact_overrides={"item_damaged": "UNKNOWN"},
+        )
+
+        result = self.validate(response, case_id="CASE-DAMAGE-RISK-UNKNOWN")
+
+        self.assertEqual(result["effective_route"], "MANUAL_REVIEW")
+
+    def test_conflicting_facts_risk_on_compatible_c2_facts_is_nonblocking(self):
+        response = self.make_personal_electronics_risk_response(
+            case_id="CASE-COMPATIBLE-FACTS-RISK",
+            risk_type="CONFLICTING_FACTS",
+            risk_fact_keys=[
+                "connected_to_personal_device",
+                "used_as_intended",
+            ],
+        )
+
+        result = self.validate(response, case_id="CASE-COMPATIBLE-FACTS-RISK")
+
+        self.assertEqual(result["status"], "PASS")
+        self.assertEqual(result["effective_route"], "RECOMMEND_DENY")
+        self.assertEqual(
+            next(
+                check for check in result["checks"]
+                if check["check"] == "RISK_APPLICABILITY"
+            )["result"],
+            "WARNING",
+        )
+
+    def test_real_fact_conflict_keeps_conflicting_facts_risk_blocking(self):
+        extra = {
+            "item_line_id": "1",
+            "key": "connected_to_personal_device",
+            "value": "NO",
+            "source": {
+                "kind": "CUSTOMER_MESSAGE",
+                "ref": "1",
+                "field": "body",
+                "quote": "Факт connected_to_personal_device = NO.",
+            },
+        }
+        response = self.make_personal_electronics_risk_response(
+            case_id="CASE-REAL-CONFLICT-RISK",
+            risk_type="CONFLICTING_FACTS",
+            risk_fact_keys=["connected_to_personal_device"],
+            extra_facts=[extra],
+        )
+
+        result = self.validate(response, case_id="CASE-REAL-CONFLICT-RISK")
+
+        self.assertEqual(result["effective_route"], "MANUAL_REVIEW")
+        self.assertEqual(
+            next(
+                check for check in result["checks"]
+                if check["check"] == "CONTRADICTIONS"
+            )["result"],
+            "MANUAL_REVIEW",
+        )
+
+    def test_unresolved_conflicting_facts_risk_remains_manual(self):
+        response = self.make_personal_electronics_risk_response(
+            case_id="CASE-UNRESOLVED-CONFLICT-RISK",
+            risk_type="CONFLICTING_FACTS",
+            risk_fact_keys=["item_damaged"],
+        )
+
+        result = self.validate(response, case_id="CASE-UNRESOLVED-CONFLICT-RISK")
+
+        self.assertEqual(result["effective_route"], "MANUAL_REVIEW")
+
+    def test_manager_fact_conflict_keeps_risk_blocking(self):
+        case_id = "CASE-MANAGER-RISK-CONFLICT"
+        response = self.make_personal_electronics_risk_response(
+            case_id=case_id,
+            risk_type="DAMAGE",
+            risk_fact_keys=["connected_to_personal_device"],
+        )
+        self.connection.execute(
+            """
+            INSERT INTO case_facts
+                (case_id, item_line_id, fact_key, value_type, value, is_current, created_at)
+            VALUES (?, '1', 'connected_to_personal_device', 'ENUM', 'NO', 1, '2026-01-15')
+            """,
+            (case_id,),
+        )
+        self.connection.commit()
+
+        result = self.validate(response, case_id=case_id)
+
+        self.assertEqual(result["effective_route"], "MANUAL_REVIEW")
+        self.assertTrue(
+            any("сохранённым менеджером" in reason for reason in result["blocking_reasons"])
+        )
+
+    def test_independent_unresolved_p6_risk_remains_blocking(self):
+        response = self.make_personal_electronics_risk_response(
+            case_id="CASE-INDEPENDENT-P6",
+            risk_type="DAMAGE",
+            risk_fact_keys=["connected_to_personal_device"],
+        )
+        response["model_result"]["risks"].append(
+            {
+                "type": "OUT_OF_SCOPE_REQUEST",
+                "description": "Зафиксирован запрос действия вне приложения.",
+                "item_line_id": "1",
+                "fact_keys": ["connected_to_personal_device"],
+            }
+        )
+
+        result = self.validate(response, case_id="CASE-INDEPENDENT-P6")
+
+        self.assertEqual(result["effective_route"], "MANUAL_REVIEW")
+        risk_check = next(
+            check for check in result["checks"]
+            if check["check"] == "RISK_APPLICABILITY"
+        )
+        self.assertEqual(risk_check["result"], "MANUAL_REVIEW")
+
+    def test_c3_other_uses_source_backed_joint_return_reason(self):
+        response = self.make_home_goods_bundle_response()
+
+        result = self.validate(response, case_id="CASE-HOME-BUNDLE")
+
+        self.assertEqual(result["status"], "PASS")
+        self.assertEqual(result["effective_route"], "RECOMMEND_APPROVE")
+
+    def test_c3_other_accepts_confirmed_joint_return_reason_variant(self):
+        response = self.make_home_goods_bundle_response(
+            case_id="CASE-HOME-BUNDLE-REASON-VARIANT",
+            second_reason_detail="Возврат вместе с полкой",
+            second_fact_overrides={
+                "condition_description": "Возврат вместе с полкой, комплект на месте",
+            },
+        )
+
+        result = self.validate(
+            response,
+            case_id="CASE-HOME-BUNDLE-REASON-VARIANT",
+        )
+
+        self.assertEqual(result["status"], "PASS")
+        self.assertEqual(result["effective_route"], "RECOMMEND_APPROVE")
+
+    def test_c3_not_suitable_joint_reason_variant(self):
+        case_id = "CASE-BUNDLE-NOT-SUITABLE"
+        response = self.make_home_goods_bundle_response(
+            case_id=case_id, second_reason_code="NOT_SUITABLE",
+            second_reason_detail="Возврат полного комплекта",
+        )
+        self.assertEqual(self.validate(response, case_id=case_id)["effective_route"], "RECOMMEND_APPROVE")
+
+    def test_c3_not_suitable_without_joint_evidence_remains_manual(self):
+        case_id = "CASE-BUNDLE-NOT-SUITABLE-SEPARATE"
+        response = self.make_home_goods_bundle_response(
+            case_id=case_id, second_reason_code="NOT_SUITABLE",
+            second_reason_detail="Возврат полного комплекта", joint_return=False,
+        )
+        # Remove direct reason keywords from the second position's quote;
+        # the first position still has its own source-backed reason.
+        item = response["model_result"]["items"][1]
+        item["reason_source"]["quote"] = item["reason_source"]["quote"].split("Хочу вернуть полку.")[1].strip()
+        self.assertEqual(self.validate(response, case_id=case_id)["effective_route"], "MANUAL_REVIEW")
+
+    def test_c3_other_without_source_backed_joint_reason_remains_manual(self):
+        response = self.make_home_goods_bundle_response(
+            case_id="CASE-HOME-SEPARATE-RETURN",
+            joint_return=False,
+        )
+
+        result = self.validate(response, case_id="CASE-HOME-SEPARATE-RETURN")
+
+        self.assertEqual(result["effective_route"], "MANUAL_REVIEW")
+
+    def test_c3_other_cannot_reuse_another_items_source_supported_reason(self):
+        response = self.make_home_goods_bundle_response(
+            case_id="CASE-HOME-CROSS-ITEM-REASON",
+            joint_return=False,
+            second_reason_detail="Полка Линия 80 см не подошла к нише 76 см",
+        )
+
+        result = self.validate(response, case_id="CASE-HOME-CROSS-ITEM-REASON")
+
+        self.assertEqual(result["effective_route"], "MANUAL_REVIEW")
+
+    def test_c3_other_requires_joint_evidence_in_the_same_source_clause(self):
+        response = self.make_home_goods_bundle_response(
+            case_id="CASE-HOME-UNRELATED-JOINT-MENTION",
+            joint_return=False,
+            unrelated_joint_mention=True,
+        )
+
+        result = self.validate(
+            response,
+            case_id="CASE-HOME-UNRELATED-JOINT-MENTION",
+        )
+
+        self.assertEqual(result["effective_route"], "MANUAL_REVIEW")
+
+    def test_c3_joint_reason_is_not_applied_to_an_unrelated_item(self):
+        response = self.make_home_goods_bundle_response(
+            case_id="CASE-HOME-UNRELATED-ITEM",
+            second_item_name="Настольная лампа",
+        )
+
+        result = self.validate(response, case_id="CASE-HOME-UNRELATED-ITEM")
+
+        self.assertEqual(result["effective_route"], "MANUAL_REVIEW")
+
+    def test_c3_unknown_reason_does_not_allow_approval(self):
+        response = self.make_home_goods_bundle_response(
+            case_id="CASE-HOME-UNKNOWN-REASON",
+            second_reason_code="UNKNOWN",
+            second_reason_detail=None,
+        )
+
+        result = self.validate(response, case_id="CASE-HOME-UNKNOWN-REASON")
+
+        self.assertEqual(result["effective_route"], "NEED_MORE_INFORMATION")
+
+    def test_c3_failed_required_condition_does_not_allow_approval(self):
+        response = self.make_home_goods_bundle_response(
+            case_id="CASE-HOME-FAILED-CONDITION",
+            second_fact_overrides={"installation_traces": "YES"},
+        )
+
+        result = self.validate(response, case_id="CASE-HOME-FAILED-CONDITION")
+
+        self.assertEqual(result["effective_route"], "MANUAL_REVIEW")
 
     def test_wearable_use_does_not_deny_for_an_unrelated_reason_code(self):
         self.add_case(
