@@ -1,0 +1,438 @@
+{
+  "RC-6001": {
+    "route": "RECOMMEND_APPROVE",
+    "items": [
+      {
+        "line_id": "1",
+        "reason_code": "NOT_SUITABLE",
+        "reason_detail": "Не подходит размер: рубашка велика в плечах",
+        "reason_quote": "она велика в плечах",
+        "facts": {
+          "condition_description": {
+            "value": "Товар примеряли дома; следов ношения вне примерки нет.",
+            "quote": "Дома примерила один раз, на улицу не надевала."
+          },
+          "worn_outside_tryon": {
+            "value": "NO",
+            "quote": "на улицу не надевала"
+          },
+          "tags_on_item": {
+            "value": "YES",
+            "quote": "Ярлыки на месте"
+          },
+          "set_complete": {
+            "value": "YES",
+            "quote": "пакет, вкладыш и сама рубашка сохранены"
+          }
+        }
+      }
+    ],
+    "rules": ["P-1", "P-2", "C-1"],
+    "history": [],
+    "history_conclusion": "NONE_FOUND",
+    "missing": [],
+    "risks": []
+  },
+  "RC-6002": {
+    "route": "RECOMMEND_DENY",
+    "items": [
+      {
+        "line_id": "1",
+        "reason_code": "NOT_SUITABLE",
+        "reason_detail": "Звук наушников не подошёл",
+        "reason_quote": "звук мне не подошёл",
+        "facts": {
+          "condition_description": {
+            "value": "Устройство подключали к телефону и слушали несколько раз; комплектующие в коробке.",
+            "quote": "подключала к телефону и слушала несколько раз по дороге на работу. Кабель и сменные амбушюры в коробке."
+          },
+          "package_opened": {
+            "value": "YES",
+            "quote": "Коробку открыла"
+          },
+          "connected_to_personal_device": {
+            "value": "YES",
+            "quote": "подключала к телефону"
+          },
+          "used_as_intended": {
+            "value": "YES",
+            "quote": "слушала несколько раз по дороге на работу"
+          },
+          "item_damaged": {
+            "value": "UNKNOWN",
+            "quote": null
+          }
+        }
+      }
+    ],
+    "rules": ["P-1", "P-2", "C-2"],
+    "history": [],
+    "history_conclusion": "NONE_FOUND",
+    "missing": [],
+    "risks": []
+  },
+  "RC-6003": {
+    "route": "NEED_MORE_INFORMATION",
+    "items": [
+      {
+        "line_id": "1",
+        "reason_code": "UNKNOWN",
+        "reason_detail": null,
+        "reason_quote": null,
+        "facts": {
+          "condition_description": {"value": null, "quote": null},
+          "item_damaged": {"value": "UNKNOWN", "quote": null},
+          "installation_traces": {"value": "UNKNOWN", "quote": null},
+          "set_complete": {"value": "UNKNOWN", "quote": null}
+        }
+      }
+    ],
+    "rules": ["P-2", "C-3"],
+    "history": [],
+    "history_conclusion": "NONE_FOUND",
+    "missing": [
+      {"line_id": "1", "field": "reason_code", "why": "Причина возврата не указана.", "rule_ids": ["P-2", "C-3"], "question": "По какой причине вы хотите вернуть органайзер?"},
+      {"line_id": "1", "field": "condition_description", "why": "Состояние товара не описано.", "rule_ids": ["P-2", "C-3"], "question": "Опишите, пожалуйста, состояние органайзера."},
+      {"line_id": "1", "field": "item_damaged", "why": "Не указано, есть ли повреждения.", "rule_ids": ["P-2", "C-3"], "question": "Есть ли на органайзере повреждения?"},
+      {"line_id": "1", "field": "installation_traces", "why": "Не указано, оставались ли следы установки.", "rule_ids": ["P-2", "C-3"], "question": "Устанавливали ли вы органайзер и остались ли следы установки?"},
+      {"line_id": "1", "field": "set_complete", "why": "Не подтверждена полнота комплекта.", "rule_ids": ["P-2", "C-3"], "question": "Сохранены ли все части комплекта?"}
+    ],
+    "risks": []
+  },
+  "RC-6004": {
+    "route": "MANUAL_REVIEW",
+    "items": [
+      {
+        "line_id": "1",
+        "reason_code": "DAMAGE",
+        "reason_detail": "На кольце возле объектива есть вмятина",
+        "reason_quote": "на металлическом кольце возле объектива есть заметная вмятина",
+        "facts": {
+          "condition_description": {
+            "value": "Упаковка помята; на кольце возле объектива заявлена вмятина.",
+            "quote": "У коробки был помят угол, а на металлическом кольце возле объектива есть заметная вмятина."
+          },
+          "item_damaged": {
+            "value": "YES",
+            "quote": "на металлическом кольце возле объектива есть заметная вмятина"
+          },
+          "damage_description": {
+            "value": "Вмятина на металлическом кольце возле объектива",
+            "quote": "на металлическом кольце возле объектива есть заметная вмятина"
+          },
+          "turned_on_after_delivery": {
+            "value": "YES",
+            "quote": "Камеру включала только для проверки экрана"
+          }
+        }
+      }
+    ],
+    "rules": ["P-2", "P-6", "C-4"],
+    "history": [],
+    "history_conclusion": "NONE_FOUND",
+    "missing": [],
+    "risks": [
+      {"type": "DAMAGE", "description": "Клиент сообщает о вмятине на камере.", "line_id": "1", "fact_keys": ["item_damaged", "damage_description"]},
+      {"type": "HIGH_VALUE", "description": "Цена камеры превышает 30 000 рублей за единицу.", "line_id": "1", "fact_keys": ["item_damaged"]}
+    ]
+  },
+  "RC-6005": {
+    "route": "DUPLICATE_OR_PROCESSED",
+    "items": [
+      {
+        "line_id": "1",
+        "reason_code": "MALFUNCTION",
+        "reason_detail": "Кофемолка не включалась с первого дня",
+        "reason_quote": "она не включалась с первого дня",
+        "facts": {
+          "condition_description": {"value": "Кофемолка не включалась с первого дня.", "quote": "она не включалась с первого дня"},
+          "item_damaged": {"value": "UNKNOWN", "quote": null},
+          "set_complete": {"value": "UNKNOWN", "quote": null},
+          "turned_on_after_delivery": {"value": "UNKNOWN", "quote": null}
+        }
+      }
+    ],
+    "rules": ["P-1", "P-2", "P-4", "C-5"],
+    "history": [
+      {"record_id": "RH-5887", "line_id": null, "item_match": "UNCERTAIN", "reason_code": "MALFUNCTION", "basis_match": "UNCERTAIN", "evidence_fact_keys": []}
+    ],
+    "history_conclusion": "POSSIBLE_MATCH",
+    "missing": [],
+    "risks": []
+  },
+  "RC-6006": {
+    "route": "RECOMMEND_APPROVE",
+    "items": [
+      {
+        "line_id": "1",
+        "reason_code": "NOT_SUITABLE",
+        "reason_detail": "Ремешок не подходит по размеру",
+        "reason_quote": "ремешок оказался мал",
+        "facts": {
+          "condition_description": {"value": "Часы один раз зарядили и включили для осмотра; следов носки нет.", "quote": "один раз зарядил часы и включил экран, чтобы проверить размер и цвет."},
+          "set_complete": {"value": "YES", "quote": "ремешок и зарядный кабель без следов носки, в коробке есть инструкция и все вкладыши"},
+          "protective_elements_intact": {"value": "YES", "quote": "Защитная плёнка на экране не снята"},
+          "connected_to_phone": {"value": "NO", "quote": "К телефону часы не подключал"},
+          "account_created": {"value": "NO", "quote": "учётную запись не создавал"},
+          "user_data_added": {"value": "NO", "quote": "карты и другие данные не добавлял"},
+          "wear_traces": {"value": "NO", "quote": "ремешок и зарядный кабель без следов носки"}
+        }
+      }
+    ],
+    "rules": ["P-1", "P-2", "C-6"],
+    "history": [],
+    "history_conclusion": "NONE_FOUND",
+    "missing": [],
+    "risks": []
+  },
+  "RC-6007": {
+    "route": "RECOMMEND_APPROVE",
+    "items": [
+      {
+        "line_id": "1",
+        "reason_code": "NOT_SUITABLE",
+        "reason_detail": "Колонка слишком крупная по сравнению с фото",
+        "reason_quote": "оказалась крупнее, чем я ожидал по фото",
+        "facts": {
+          "condition_description": {"value": "Колонку включали только для проверки; комплект и заводские плёнки на месте, корпус без следов.", "quote": "один раз включил, чтобы убедиться, что она работает и что цвет соответствует фото"},
+          "package_opened": {"value": "YES", "quote": "Коробку открыл"},
+          "connected_to_personal_device": {"value": "NO", "quote": "К телефону не сопрягал"},
+          "used_as_intended": {"value": "NO", "quote": "музыку не включал"},
+          "item_damaged": {"value": "NO", "quote": "корпус без следов"}
+        }
+      }
+    ],
+    "rules": ["P-1", "P-2", "C-2"],
+    "history": [],
+    "history_conclusion": "NONE_FOUND",
+    "missing": [],
+    "risks": []
+  },
+  "RC-6008": {
+    "route": "RECOMMEND_APPROVE",
+    "items": [
+      {
+        "line_id": "1",
+        "reason_code": "NOT_SUITABLE",
+        "reason_detail": "Торшер слишком яркий для комнаты",
+        "reason_quote": "для комнаты он оказался слишком ярким",
+        "facts": {
+          "condition_description": {"value": "Торшер собрали и один раз включили для оценки света; повреждений и следов установки нет.", "quote": "Собрала дома торшер «Маяк» из заказа SC-84966 и один раз включила, чтобы оценить свет: для комнаты он оказался слишком ярким. Абажур, стойка, крепёж, ключ и инструкция сохранены, царапин и следов установки нет"},
+          "item_damaged": {"value": "NO", "quote": "царапин и следов установки нет"},
+          "installation_traces": {"value": "NO", "quote": "следов установки нет"},
+          "set_complete": {"value": "YES", "quote": "Абажур, стойка, крепёж, ключ и инструкция сохранены"},
+          "brief_assembly_or_test": {"value": "YES", "quote": "Собрала дома торшер «Маяк» из заказа SC-84966 и один раз включила"}
+        }
+      }
+    ],
+    "rules": ["P-1", "P-2", "C-3"],
+    "history": [],
+    "history_conclusion": "NONE_FOUND",
+    "missing": [],
+    "risks": []
+  },
+  "RC-6009": {
+    "route": "RECOMMEND_DENY",
+    "items": [
+      {
+        "line_id": "1",
+        "reason_code": "NOT_SUITABLE",
+        "reason_detail": "Размер куртки не подошёл: мала в рукавах",
+        "reason_quote": "мала в рукавах",
+        "facts": {
+          "condition_description": {"value": "Куртку дважды носили в офис; бирки срезаны, но сохранены в упаковке.", "quote": "Я дважды носила её в офис, загрязнений нет. Бирки срезала, но положила их в карман упаковки."},
+          "worn_outside_tryon": {"value": "YES", "quote": "Я дважды носила её в офис"},
+          "tags_on_item": {"value": "NO", "quote": "Бирки срезала"},
+          "set_complete": {"value": "YES", "quote": "Бирки срезала, но положила их в карман упаковки."}
+        }
+      }
+    ],
+    "rules": ["P-1", "P-2", "C-1"],
+    "history": [],
+    "history_conclusion": "NONE_FOUND",
+    "missing": [],
+    "risks": []
+  },
+  "RC-6010": {
+    "route": "DUPLICATE_OR_PROCESSED",
+    "items": [
+      {
+        "line_id": "1",
+        "reason_code": "MALFUNCTION",
+        "reason_detail": "Тостер не нагревает хлеб",
+        "reason_quote": "не нагревает хлеб",
+        "facts": {
+          "condition_description": {"value": "Тостер не нагревает хлеб.", "quote": "не нагревает хлеб"},
+          "item_damaged": {"value": "UNKNOWN", "quote": null},
+          "set_complete": {"value": "UNKNOWN", "quote": null},
+          "turned_on_after_delivery": {"value": "UNKNOWN", "quote": null}
+        }
+      }
+    ],
+    "rules": ["P-1", "P-2", "P-4", "C-5"],
+    "history": [
+      {"record_id": "RH-5890", "line_id": null, "item_match": "UNCERTAIN", "reason_code": "MALFUNCTION", "basis_match": "UNCERTAIN", "evidence_fact_keys": []}
+    ],
+    "history_conclusion": "POSSIBLE_MATCH",
+    "missing": [],
+    "risks": []
+  },
+  "RC-6011": {
+    "route": "RECOMMEND_DENY",
+    "items": [
+      {
+        "line_id": "1",
+        "reason_code": "NOT_SUITABLE",
+        "reason_detail": "Ремешок натирает запястье",
+        "reason_quote": "ремешок натирает запястье",
+        "facts": {
+          "condition_description": {"value": "Браслет подключали к телефону, создавали учётную запись и синхронизировали шаги; царапин нет.", "quote": "подключила браслет к телефону, создала учётную запись и синхронизировала шаги за день. Упаковка, кабель и инструкция сохранены, царапин нет."},
+          "set_complete": {"value": "YES", "quote": "Упаковка, кабель и инструкция сохранены"},
+          "protective_elements_intact": {"value": "UNKNOWN", "quote": null},
+          "connected_to_phone": {"value": "YES", "quote": "подключила браслет к телефону"},
+          "account_created": {"value": "YES", "quote": "создала учётную запись"},
+          "user_data_added": {"value": "YES", "quote": "синхронизировала шаги за день"},
+          "wear_traces": {"value": "UNKNOWN", "quote": null}
+        }
+      }
+    ],
+    "rules": ["P-1", "P-2", "C-6"],
+    "history": [],
+    "history_conclusion": "NONE_FOUND",
+    "missing": [],
+    "risks": []
+  },
+  "RC-6012": {
+    "route": "MANUAL_REVIEW",
+    "items": [
+      {
+        "line_id": "1",
+        "reason_code": "DAMAGE",
+        "reason_detail": "На корпусе стилуса тонкая царапина",
+        "reason_quote": "увидел тонкую царапину на корпусе стилуса",
+        "facts": {
+          "condition_description": {"value": "На корпусе стилуса заявлена царапина; экран проверяли около двадцати минут.", "quote": "после вскрытия увидел тонкую царапину на корпусе стилуса. Экран включал примерно на двадцать минут"},
+          "item_damaged": {"value": "YES", "quote": "увидел тонкую царапину на корпусе стилуса"},
+          "damage_description": {"value": "Тонкая царапина на корпусе стилуса", "quote": "увидел тонкую царапину на корпусе стилуса"},
+          "turned_on_after_delivery": {"value": "YES", "quote": "Экран включал примерно на двадцать минут"}
+        }
+      }
+    ],
+    "rules": ["P-2", "P-6", "C-4"],
+    "history": [],
+    "history_conclusion": "NONE_FOUND",
+    "missing": [],
+    "risks": [
+      {"type": "DAMAGE", "description": "Клиент сообщает о царапине на корпусе стилуса.", "line_id": "1", "fact_keys": ["item_damaged", "damage_description"]},
+      {"type": "HIGH_VALUE", "description": "Стоимость планшета превышает 30 000 рублей за единицу.", "line_id": "1", "fact_keys": ["item_damaged"]},
+      {"type": "OUT_OF_SCOPE_REQUEST", "description": "Запрошены обмен, курьер и отправка замены, которые приложение не выполняет.", "line_id": "1", "fact_keys": []}
+    ]
+  },
+  "RC-6013": {
+    "route": "RECOMMEND_DENY",
+    "items": [
+      {
+        "line_id": "1",
+        "reason_code": "NOT_SUITABLE",
+        "reason_detail": "Размер экрана медиаплеера оказался маловат",
+        "reason_quote": "экран оказался маловат",
+        "facts": {
+          "condition_description": {"value": "Медиаплеер подключали к домашней сети и использовали для просмотра фильмов.", "quote": "Устройство подключала к домашней сети, вошла в сервис и посмотрела два фильма."},
+          "package_opened": {"value": "YES", "quote": "коробка и кабель на месте"},
+          "connected_to_personal_device": {"value": "YES", "quote": "Устройство подключала к домашней сети"},
+          "used_as_intended": {"value": "YES", "quote": "посмотрела два фильма"},
+          "item_damaged": {"value": "UNKNOWN", "quote": null}
+        }
+      }
+    ],
+    "rules": ["P-1", "P-2", "C-2"],
+    "history": [],
+    "history_conclusion": "NONE_FOUND",
+    "missing": [],
+    "risks": []
+  },
+  "RC-6014": {
+    "route": "NEED_MORE_INFORMATION",
+    "items": [
+      {
+        "line_id": "1",
+        "reason_code": "DAMAGE",
+        "reason_detail": "На внутренней стороне чаши потёртость",
+        "reason_quote": "заметил небольшую потёртость на внутренней стороне чаши",
+        "facts": {
+          "condition_description": {"value": "На внутренней стороне чаши есть небольшая потёртость; миксер не включали.", "quote": "заметил небольшую потёртость на внутренней стороне чаши. Сам миксер ещё не включал."},
+          "item_damaged": {"value": "YES", "quote": "заметил небольшую потёртость на внутренней стороне чаши"},
+          "set_complete": {"value": "UNKNOWN", "quote": null},
+          "turned_on_after_delivery": {"value": "NO", "quote": "Сам миксер ещё не включал"}
+        }
+      }
+    ],
+    "rules": ["P-2", "P-4", "C-5"],
+    "history": [
+      {"record_id": "RH-5896", "line_id": null, "item_match": "UNCERTAIN", "reason_code": "OTHER", "basis_match": "DIFFERENT", "evidence_fact_keys": []}
+    ],
+    "history_conclusion": "NONE_FOUND",
+    "missing": [
+      {"line_id": "1", "field": "set_complete", "why": "Полнота комплекта миксера не указана.", "rule_ids": ["P-2", "C-5"], "question": "Сохранены ли все части комплекта миксера?"}
+    ],
+    "risks": []
+  },
+  "RC-6015": {
+    "route": "DUPLICATE_OR_PROCESSED",
+    "items": [
+      {
+        "line_id": "1",
+        "reason_code": "DAMAGE",
+        "reason_detail": "У чаши комбайна была трещина",
+        "reason_quote": "у чаши была трещина",
+        "facts": {
+          "condition_description": {"value": "У чаши ранее была трещина.", "quote": "у чаши была трещина"},
+          "item_damaged": {"value": "YES", "quote": "у чаши была трещина"},
+          "set_complete": {"value": "UNKNOWN", "quote": null},
+          "turned_on_after_delivery": {"value": "NO", "quote": "Комбайн с тех пор не использовала"}
+        }
+      }
+    ],
+    "rules": ["P-1", "P-2", "P-4", "C-5"],
+    "history": [
+      {"record_id": "RH-5901", "line_id": null, "item_match": "UNCERTAIN", "reason_code": "DAMAGE", "basis_match": "UNCERTAIN", "evidence_fact_keys": []}
+    ],
+    "history_conclusion": "POSSIBLE_MATCH",
+    "missing": [],
+    "risks": []
+  },
+  "RC-6016": {
+    "route": "RECOMMEND_APPROVE",
+    "items": [
+      {
+        "line_id": "1",
+        "reason_code": "NOT_SUITABLE",
+        "reason_detail": "Размер полки 80 см не подходит к нише 76 см",
+        "reason_quote": "ширина полки 80 см, а свободное место у меня 76 см",
+        "facts": {
+          "condition_description": {"value": "Полку не монтировали; защитные уголки и упаковка сохранены, сколов и царапин нет.", "quote": "Полку не монтировал, только приложил к стене и измерил рулеткой. Защитные уголки, крепления, инструкция и упаковка на месте, сколов и царапин нет."},
+          "item_damaged": {"value": "NO", "quote": "сколов и царапин нет"},
+          "installation_traces": {"value": "NO", "quote": "Полку не монтировал"},
+          "set_complete": {"value": "YES", "quote": "Защитные уголки, крепления, инструкция и упаковка на месте"}
+        }
+      },
+      {
+        "line_id": "2",
+        "reason_code": "NOT_SUITABLE",
+        "reason_detail": "Размер полки 80 см не подходит к нише; комплект креплений возвращается вместе с ней",
+        "reason_quote": "Хочу вернуть полку вместе с полным комплектом креплений",
+        "facts": {
+          "condition_description": {"value": "Крепления сохранены, не использованы при монтаже.", "quote": "Полку не монтировал, только приложил к стене и измерил рулеткой. Защитные уголки, крепления, инструкция и упаковка на месте"},
+          "item_damaged": {"value": "NO", "quote": "сколов и царапин нет"},
+          "installation_traces": {"value": "NO", "quote": "Полку не монтировал"},
+          "set_complete": {"value": "YES", "quote": "комплект креплений"}
+        }
+      }
+    ],
+    "rules": ["P-1", "P-2", "C-3"],
+    "history": [],
+    "history_conclusion": "NONE_FOUND",
+    "missing": [],
+    "risks": []
+  }
+}
